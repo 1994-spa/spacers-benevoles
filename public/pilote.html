@@ -2164,15 +2164,19 @@ async function openScanner() {
   document.getElementById('scan-result').innerHTML = ''
   _scanCount()
   try {
-    await _loadScriptOnce('https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js')
-    _scanner = new Html5Qrcode('scan-reader')
-    await _scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 240, height: 240 } }, _onScan, () => {})
+    await _loadScriptOnce('/js/scan-camera.js?v=20261128a')
+    if (!document.getElementById('scan-photo-btn')) {
+      const ph = ScanCamera.boutonPhoto(_onScan, msg => { document.getElementById('scan-result').innerHTML = _scanCard('#5c1f2b', '✗ QR illisible', _escJ(msg)) })
+      ph.id = 'scan-photo-btn'
+      const rd = document.getElementById('scan-reader'); rd.parentNode.insertBefore(ph, rd.nextSibling)
+    }
+    _scanner = await ScanCamera.start('scan-reader', _onScan)
   } catch (e) {
     document.getElementById('scan-result').innerHTML = '<div style="background:#5c1f2b;color:white;border-radius:12px;padding:14px;font-size:13px;">Caméra indisponible : ' + _escJ(e.message || e) + '<br><span style="font-size:11px;opacity:0.8;">Autorise l\'accès à la caméra pour ce site, puis réessaie.</span></div>'
   }
 }
 async function closeScanner() {
-  try { if (_scanner) { await _scanner.stop(); _scanner.clear() } } catch (e) {}
+  if (window.ScanCamera) await ScanCamera.stop(_scanner)
   _scanner = null
   const ov = document.getElementById('scan-ov'); if (ov) ov.style.display = 'none'
   if (curMatch) loadMatch(curMatch.id)
