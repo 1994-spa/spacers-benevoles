@@ -1,7 +1,7 @@
 {
   "saison": "26-27",
-  "maj": "2026-11-20",
-  "genere_par": "Mise à jour manuelle du 20/11/2026 (visuels Paris et Nice, bucket spacers-visuels)",
+  "maj": "2026-12-07",
+  "genere_par": "Mise à jour manuelle du 07/12/2026 (ajout du quart de Coupe vs Tourcoing, bucket spacers-visuels)",
   "receptions": [
     {
       "cle": "plessis",
@@ -153,6 +153,42 @@
         "post": "🏐 Samedi 5 décembre, double programme au Palais des Sports !\n14h : France Avenir 2027 vs Nantes\n18h : le Spacer's Toulouse Volley reçoit Nice en Ligue A\nUn seul billet pour les deux matchs : 13 €, 8 € tarif réduit, gratuit pour les moins de 8 ans.\n🎟️ Billets : {lien}\nVenez remplir le Palais avec nous 💙",
         "story": "🏐 Samedi, Nice au Palais !\nSpacer's vs Nice — 5 décembre, 18h\n+ France Avenir à 14h, même billet\nBillets dès 8 € : {lien}",
         "relance": "⏳ C'est ce samedi !\nSpacer's vs Nice samedi 5 décembre à 18h, France Avenir 2027 vs Nantes à 14h.\n🎟️ Un billet pour les deux, dès 8 €, gratuit -8 ans : {lien}"
+      }
+    },
+    {
+      "cle": "tourcoing",
+      "titre": "Spacer's vs Tourcoing",
+      "competition": "Coupe de France · quart de finale",
+      "date": "2026-12-15",
+      "dateTexte": "mardi 15 décembre",
+      "heure": "19h30",
+      "portes": "18h00",
+      "lieu": "Palais des Sports André-Brouat, Toulouse",
+      "tarifs": "13 € plein tarif · 8 € tarif réduit · gratuit -8 ans · Pass Double Étoile Tourcoing + Poitiers 16 €",
+      "accroche": "Quart de finale de Coupe de France au Palais : un seul match, une place dans le dernier carré en jeu.",
+      "lien": "https://billetterie.spacerstoulouse.fr/event/spacers-vs-tourcoing-quart-de-finale-coupe-de-fr-1hn0zr",
+      "visuels": {
+        "post": {
+          "url": "https://img.spacerstoulouse.fr/26-27/Tourcoing/post.jpg",
+          "libelle": "Post 1080×1350"
+        },
+        "story": {
+          "url": "https://img.spacerstoulouse.fr/26-27/Tourcoing/story.jpg",
+          "libelle": "Story 1080×1920"
+        },
+        "carrousel": {
+          "url": "https://img.spacerstoulouse.fr/26-27/Tourcoing/carrousel.jpg",
+          "libelle": "Carrousel"
+        },
+        "affiche": {
+          "url": "https://img.spacerstoulouse.fr/26-27/Tourcoing/affiche-a4.pdf",
+          "libelle": "Affiche A4"
+        }
+      },
+      "textes": {
+        "post": "🏆 Quart de finale de Coupe de France au Palais des Sports !\nMardi 15 décembre à 19h30, le Spacer's Toulouse Volley reçoit Tourcoing. Un seul match, une place dans le dernier carré en jeu.\n13 €, 8 € tarif réduit, gratuit pour les moins de 8 ans. Portes à 18h.\n🎟️ Billets : {lien}\nVenez faire trembler le Palais avec nous 💙",
+        "story": "🏆 Mardi, quart de finale au Palais !\nSpacer's vs Tourcoing — 15 décembre, 19h30\nCoupe de France\nBillets dès 8 € : {lien}",
+        "relance": "⏳ C'est mardi !\nQuart de finale de Coupe de France : Spacer's vs Tourcoing, mardi 15 décembre à 19h30 au Palais des Sports (portes 18h).\n🎟️ Dès 8 €, gratuit -8 ans : {lien}"
       }
     }
   ]
