@@ -1,7 +1,7 @@
 {
   "saison": "26-27",
-  "maj": "2026-12-07",
-  "genere_par": "Mise à jour manuelle du 07/12/2026 (ajout du quart de Coupe vs Tourcoing, bucket spacers-visuels)",
+  "maj": "2026-12-09",
+  "genere_par": "Mise à jour manuelle du 09/12/2026 (ajout de Spacer's vs Poitiers du 17/12, visuels déposés le 01/12 dans 26-27/Poitiers/)",
   "receptions": [
     {
       "cle": "plessis",
@@ -189,6 +189,46 @@
         "post": "🏆 Quart de finale de Coupe de France au Palais des Sports !\nMardi 15 décembre à 19h30, le Spacer's Toulouse Volley reçoit Tourcoing. Un seul match, une place dans le dernier carré en jeu.\n13 €, 8 € tarif réduit, gratuit pour les moins de 8 ans. Portes à 18h.\n🎟️ Billets : {lien}\nVenez faire trembler le Palais avec nous 💙",
         "story": "🏆 Mardi, quart de finale au Palais !\nSpacer's vs Tourcoing — 15 décembre, 19h30\nCoupe de France\nBillets dès 8 € : {lien}",
         "relance": "⏳ C'est mardi !\nQuart de finale de Coupe de France : Spacer's vs Tourcoing, mardi 15 décembre à 19h30 au Palais des Sports (portes 18h).\n🎟️ Dès 8 €, gratuit -8 ans : {lien}"
+      }
+    },
+    {
+      "cle": "poitiers",
+      "titre": "Spacer's vs Poitiers",
+      "competition": "Ligue A · J11",
+      "date": "2026-12-17",
+      "dateTexte": "jeudi 17 décembre",
+      "heure": "20h00",
+      "portes": "19h00",
+      "lieu": "Palais des Sports André-Brouat, Toulouse",
+      "tarifs": "13 € plein tarif · 8 € tarif réduit · gratuit -8 ans · Pass Double Étoile Tourcoing + Poitiers 16 €",
+      "accroche": "Un match en semaine, diffusé sur beIN Sports : venez faire du bruit au Palais pour que tout le monde l'entende.",
+      "lien": "https://billetterie.spacerstoulouse.fr/event/spacers-vs-poitiers-cuo31k",
+      "visuels": {
+        "post": {
+          "url": "https://img.spacerstoulouse.fr/26-27/Poitiers/post.jpg",
+          "libelle": "Post 1080×1350"
+        },
+        "story": {
+          "url": "https://img.spacerstoulouse.fr/26-27/Poitiers/story.jpg",
+          "libelle": "Story 1080×1920"
+        },
+        "carrousel": {
+          "url": "https://img.spacerstoulouse.fr/26-27/Poitiers/carrousel.jpg",
+          "libelle": "Carrousel"
+        },
+        "banniere": {
+          "url": "https://img.spacerstoulouse.fr/26-27/Poitiers/banniere.jpg",
+          "libelle": "Bannière"
+        },
+        "affiche": {
+          "url": "https://img.spacerstoulouse.fr/26-27/Poitiers/affiche-a4.pdf",
+          "libelle": "Affiche A4"
+        }
+      },
+      "textes": {
+        "post": "🏐 Jeudi 17 décembre, le Spacer's Toulouse Volley reçoit Poitiers au Palais des Sports !\nCoup d'envoi 20h, portes à 19h. Un match en semaine, diffusé sur beIN Sports : on compte sur vous pour faire du bruit.\n13 €, 8 € tarif réduit, gratuit pour les moins de 8 ans.\n🎟️ Billets : {lien}\nVenez remplir le Palais avec nous 💙",
+        "story": "🏐 Jeudi, Poitiers au Palais !\nSpacer's vs Poitiers — 17 décembre, 20h\nBillets dès 8 € : {lien}",
+        "relance": "⏳ C'est jeudi !\nSpacer's vs Poitiers jeudi 17 décembre à 20h au Palais des Sports (portes 19h), en direct sur beIN Sports.\n🎟️ Dès 8 €, gratuit -8 ans : {lien}"
       }
     }
   ]
