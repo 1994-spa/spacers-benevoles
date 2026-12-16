@@ -183,6 +183,25 @@ body{font-family:'Sora',sans-serif;background:var(--c-navy);min-height:100vh;}
 .post-textarea{width:100%;border:1.5px solid var(--c-line);border-radius:10px;padding:10px;font-family:'Sora',sans-serif;font-size:12px;outline:none;resize:none;height:70px;}
 .post-textarea:focus{border-color:var(--c-action);}
 
+
+/* -- SONDAGE MON PARCOURS -- */
+.sd-sec{background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.08);border-radius:16px;padding:14px 14px 6px;margin-bottom:12px;}
+.sd-sec-t{font-size:9px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--c-gold);margin-bottom:10px;}
+.sd-q{margin-bottom:16px;}
+.sd-lbl{font-size:13px;font-weight:700;color:#fff;line-height:1.4;margin-bottom:8px;}
+.sd-lbl .sd-req{color:var(--c-gold);}
+.sd-q.sd-err .sd-lbl{color:#FCA5A5;}
+.sd-opts{display:flex;flex-wrap:wrap;gap:6px;}
+.sd-opt{background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);color:#fff;border-radius:18px;padding:8px 12px;font-family:'Sora',sans-serif;font-size:12px;cursor:pointer;text-align:left;}
+.sd-opt.on{background:var(--c-gold);border-color:var(--c-gold);color:var(--c-navy);font-weight:700;}
+.sd-scale{display:flex;gap:6px;}
+.sd-scale .sd-opt{flex:1;text-align:center;padding:10px 0;font-weight:700;font-size:14px;}
+.sd-nps{display:grid;grid-template-columns:repeat(11,1fr);gap:4px;}
+.sd-nps .sd-opt{padding:9px 0;text-align:center;font-size:12px;font-weight:700;border-radius:8px;}
+.sd-bornes{display:flex;justify-content:space-between;font-size:10px;color:rgba(181,212,244,0.6);margin-top:5px;}
+.sd-in{width:100%;border:1.5px solid rgba(255,255,255,0.15);background:rgba(255,255,255,0.06);color:#fff;border-radius:10px;padding:10px;font-family:'Sora',sans-serif;font-size:12px;outline:none;resize:vertical;}
+.sd-in:focus{border-color:var(--c-gold);}
+textarea.sd-in{min-height:70px;}
 /* TOAST FLOTTANT */
 .toast-flot{
   position:fixed;bottom:80px;left:50%;transform:translateX(-50%) translateY(120px);
@@ -474,7 +493,7 @@ body{font-family:'Sora',sans-serif;background:var(--c-navy);min-height:100vh;}
   <link rel="stylesheet" href="/theme.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
-<script src="/js/accreditation-generator.js"></script><script src="/js/planning-timeline.js"></script><script src="/js/covoiturage.js"></script><script src="/js/planning-nominatif.js"></script>
+<script src="/js/accreditation-generator.js"></script><script src="/js/planning-timeline.js"></script><script src="/js/covoiturage.js"></script><script src="/js/planning-nominatif.js"></script><script src="/js/sondage-parcours.js?v=20261216"></script>
 </head>
 <body>
 
@@ -753,6 +772,12 @@ body{font-family:'Sora',sans-serif;background:var(--c-navy);min-height:100vh;}
       <div id="ev-mylist"></div>
     </div>
   </div>
+
+<!-- -- SONDAGE MON PARCOURS -- -->
+<div class="bscreen" id="bs-sondage">
+  <button class="back-btn" onclick="bSwitch('home')">← Retour</button>
+  <div id="sondage-content"></div>
+</div>
 
 <!-- -- BOÎTE À IDÉES -- -->
 <div class="bscreen" id="bs-idees">
@@ -3702,9 +3727,11 @@ async function showAppImpl(p) {
   await loadNextMatch()
   await loadFaqData()
   await loadConcoursParticipation()
+  await loadSondageParcours()
   renderHomeForProfil(p)
   loadProfilFields(p)
   loadInstaFeed()
+  if (location.hash === '#sondage') bSwitch('sondage')
 }
 
 function renderTopbar(p) {
@@ -3774,7 +3801,7 @@ function renderHugoHome(el, p, pts, niveau, pct) { const _pi = palierInfo(pts);
         <span>${_pi.nxt?_pi.avant+' pts avant '+_pi.nxt.l:'Palier max'}</span>
       </div>
     </div>
-    ${renderAccredCTA()}${renderSoireeSection()}${renderConcoursSection()}${renderNextMatchSection()}${renderKitComSection()}
+    ${renderAccredCTA()}${renderSondageSection()}${renderSoireeSection()}${renderConcoursSection()}${renderNextMatchSection()}${renderKitComSection()}
     ${renderAppelsSection()}
     ${renderFilleulsCard()}
     ${renderEventsAVenirSection()}
@@ -3817,7 +3844,7 @@ function renderVirginieHome(el, p) {
       <div style="font-size:12px;color:#6D5DAA;margin-top:4px;line-height:1.6;">Vous faites partie des Spacers — voici comment tout se passe ici.</div>
     </div>
 
-    ${renderAccredCTA()}${renderSoireeSection()}${renderConcoursSection()}${renderNextMatchSection()}${renderKitComSection()}
+    ${renderAccredCTA()}${renderSondageSection()}${renderSoireeSection()}${renderConcoursSection()}${renderNextMatchSection()}${renderKitComSection()}
     ${renderAppelsSection()}
     ${renderFilleulsCard()}
     ${renderReferentCard()}
@@ -3840,7 +3867,7 @@ function renderJoelHome(el, p, pts) {
       <div style="font-size:12px;color:rgba(192,221,151,0.7);">${p.matchs_joues||0} matchs · ${pts} pts · ${p.niveau||'Comète'}</div>
     </div>
 
-    ${renderAccredCTA()}${renderSoireeSection()}${renderConcoursSection()}${renderNextMatchSection()}${renderKitComSection()}
+    ${renderAccredCTA()}${renderSondageSection()}${renderSoireeSection()}${renderConcoursSection()}${renderNextMatchSection()}${renderKitComSection()}
     ${renderAppelsSection()}
     ${renderFilleulsCard()}
     ${renderEventsAVenirSection()}
@@ -5105,6 +5132,7 @@ function bSwitch(name) {
   if(name==='toulouse')loadToulouse()
   if(name==='evenements')loadEvenements()
   if(name==='idees')loadIdees()
+  if(name==='sondage')renderSondageForm()
   if(name==='profil'){
     renderPhotoCard()
     loadAccountState().then(() => renderAccountCard())
@@ -5116,6 +5144,145 @@ async function handleLogout(){try{localStorage.removeItem(_SURL_LS_KEY)}catch(e)
 function ini(b){return((b.prenom||'?')[0]+(b.nom||'?')[0]).toUpperCase()}
 function formatDate(d){if(!d)return'';return new Date(d).toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'long'})}
 function formatDateTime(d){if(!d)return'';return new Date(d).toLocaleDateString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}
+
+
+// -- SONDAGE « MON PARCOURS » ------------------------------------
+// Questions : /js/sondage-parcours.js (partagé avec le pilote).
+// Une ligne par bénévole dans sondage_reponses ; le brouillon est gardé
+// tant que le bénévole n'a pas envoyé, et il peut modifier ensuite.
+let _sdRep = {}
+let _sdEtat = null   // null = jamais ouvert, 'brouillon', 'complete'
+
+async function loadSondageParcours() {
+  _sdEtat = null; _sdRep = {}
+  const S = window.SONDAGE_PARCOURS
+  if (!CP || !S) return
+  try {
+    const { data } = await sb.from('sondage_reponses').select('reponses, complete')
+      .eq('sondage_code', S.code).eq('benevole_id', CP.id).maybeSingle()
+    if (data) { _sdRep = data.reponses || {}; _sdEtat = data.complete ? 'complete' : 'brouillon' }
+  } catch (e) { console.warn('loadSondageParcours', e) }
+}
+
+function renderSondageSection() {
+  const S = window.SONDAGE_PARCOURS
+  if (!S || _sdEtat === 'complete') return ''
+  const repris = _sdEtat === 'brouillon'
+  return `
+    <div style="background:linear-gradient(135deg,var(--c-navy) 0%,var(--c-navy-2) 100%);border:1px solid rgba(245,200,66,0.35);border-radius:16px;padding:16px 18px;margin-bottom:14px;color:#fff;cursor:pointer;" onclick="bSwitch('sondage')">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;">
+        <div style="font-size:26px;line-height:1;">📝</div>
+        <div style="flex:1;">
+          <div style="font-size:9px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--c-gold);">Sondage · ${escapeHtml(S.duree)}</div>
+          <div style="font-size:16px;font-weight:800;">${escapeHtml(S.titre)}</div>
+        </div>
+      </div>
+      <div style="font-size:12px;opacity:0.92;line-height:1.6;margin-bottom:12px;">Comment tu as connu le club, ton expérience de bénévole, l'application : raconte-nous, on lit tout.</div>
+      <span style="display:inline-block;background:var(--c-gold);color:var(--c-navy);font-size:13px;font-weight:800;padding:9px 18px;border-radius:20px;">${repris ? '✍️ Reprendre mes réponses' : '✍️ Je donne mon avis'}</span>
+    </div>`
+}
+
+function _sdQuestionHtml(q) {
+  const v = _sdRep[q.id]
+  const req = q.obligatoire ? ' <span class="sd-req">*</span>' : ''
+  let body = ''
+  const opt = (val, lbl, on, extra) => `<button type="button" class="sd-opt${on ? ' on' : ''}" onclick="sdPick('${q.id}', ${JSON.stringify(val).replace(/"/g, '&quot;')})"${extra || ''}>${lbl}</button>`
+  if (q.type === 'single') {
+    body = '<div class="sd-opts">' + q.options.map(o => opt(o, escapeHtml(o), v === o)).join('') + '</div>'
+  } else if (q.type === 'multi') {
+    const arr = Array.isArray(v) ? v : []
+    body = '<div class="sd-opts">' + q.options.map(o => opt(o, escapeHtml(o), arr.includes(o))).join('') + '</div>'
+      + (q.autre ? `<input class="sd-in" style="margin-top:8px;" maxlength="200" placeholder="Autre (précise)" value="${escapeHtml(_sdRep[q.id + '_autre'] || '')}" oninput="sdText('${q.id}_autre', this.value)">` : '')
+      + '<div style="font-size:10px;color:rgba(181,212,244,0.5);margin-top:5px;">Plusieurs réponses possibles</div>'
+  } else if (q.type === 'scale') {
+    body = '<div class="sd-scale">' + [1, 2, 3, 4, 5].map(n => opt(n, n, v === n)).join('') + '</div>'
+      + `<div class="sd-bornes"><span>1 · ${escapeHtml(q.bornes[0])}</span><span>${escapeHtml(q.bornes[1])} · 5</span></div>`
+  } else if (q.type === 'nps') {
+    body = '<div class="sd-nps">' + [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => opt(n, n, v === n)).join('') + '</div>'
+      + '<div class="sd-bornes"><span>0 · Pas du tout</span><span>Sans hésiter · 10</span></div>'
+  } else if (q.type === 'short') {
+    body = `<input class="sd-in" maxlength="200" value="${escapeHtml(v || '')}" oninput="sdText('${q.id}', this.value)">`
+  } else {
+    body = `<textarea class="sd-in" maxlength="1500" oninput="sdText('${q.id}', this.value)">${escapeHtml(v || '')}</textarea>`
+  }
+  return `<div class="sd-q" id="sdq-${q.id}"><div class="sd-lbl">${escapeHtml(q.label)}${req}</div>${body}</div>`
+}
+
+function renderSondageForm() {
+  const S = window.SONDAGE_PARCOURS
+  const el = document.getElementById('sondage-content')
+  if (!el || !S) return
+  const merci = _sdEtat === 'complete'
+    ? '<div class="alert alert-s" style="margin-bottom:12px;">✅ Merci, tes réponses sont bien enregistrées. Tu peux les modifier et renvoyer quand tu veux.</div>' : ''
+  el.innerHTML = `
+    <div class="sec">📝 ${escapeHtml(S.titre)}</div>
+    <div style="font-size:12px;color:rgba(255,255,255,0.85);line-height:1.6;margin-bottom:12px;">${escapeHtml(S.intro)} <span style="color:var(--c-gold);">*</span> = obligatoire.</div>
+    ${merci}
+    ${S.sections.map(sec => `<div class="sd-sec"><div class="sd-sec-t">${escapeHtml(sec.titre)}</div>${sec.questions.map(_sdQuestionHtml).join('')}</div>`).join('')}
+    <div style="font-size:10px;color:rgba(181,212,244,0.55);line-height:1.5;margin:4px 2px 12px;">🔒 ${escapeHtml(S.mention)}</div>
+    <button class="btn" id="sd-send" style="width:100%;background:var(--c-gold);color:var(--c-navy);font-size:14px;font-weight:800;padding:13px;border:none;border-radius:50px;font-family:'Sora',sans-serif;cursor:pointer;margin-bottom:24px;" onclick="sdEnvoyer()">${merci ? '💾 Mettre à jour mes réponses' : '📨 Envoyer mes réponses'}</button>`
+}
+
+let _sdSaveT = null
+function _sdBrouillon() {
+  // Sauvegarde discrète du brouillon (pas encore envoyé) pour pouvoir reprendre plus tard
+  if (_sdEtat === 'complete') return
+  clearTimeout(_sdSaveT)
+  _sdSaveT = setTimeout(async () => {
+    const S = window.SONDAGE_PARCOURS
+    try {
+      await sb.from('sondage_reponses').upsert({ sondage_code: S.code, benevole_id: CP.id, reponses: _sdRep, complete: false }, { onConflict: 'sondage_code,benevole_id' })
+      if (!_sdEtat) _sdEtat = 'brouillon'
+    } catch (e) { console.warn('sondage brouillon', e) }
+  }, 1500)
+}
+
+function sdPick(id, val) {
+  const q = window.SONDAGE_PARCOURS.questions.find(x => x.id === id)
+  if (!q) return
+  if (q.type === 'multi') {
+    const arr = Array.isArray(_sdRep[id]) ? _sdRep[id].slice() : []
+    const k = arr.indexOf(val)
+    if (k >= 0) arr.splice(k, 1); else arr.push(val)
+    _sdRep[id] = arr
+  } else {
+    _sdRep[id] = (_sdRep[id] === val) ? null : val
+  }
+  const box = document.getElementById('sdq-' + id)
+  if (box) { const tmp = document.createElement('div'); tmp.innerHTML = _sdQuestionHtml(q); box.replaceWith(tmp.firstElementChild) }
+  _sdBrouillon()
+}
+
+function sdText(id, val) { _sdRep[id] = val; _sdBrouillon() }
+
+async function sdEnvoyer() {
+  const S = window.SONDAGE_PARCOURS
+  const vide = v => v == null || v === '' || (Array.isArray(v) && v.length === 0)
+  const manquantes = S.questions.filter(q => q.obligatoire && vide(_sdRep[q.id]) && !(q.autre && !vide(_sdRep[q.id + '_autre'])))
+  document.querySelectorAll('.sd-q.sd-err').forEach(e => e.classList.remove('sd-err'))
+  if (manquantes.length) {
+    manquantes.forEach(q => { const e = document.getElementById('sdq-' + q.id); if (e) e.classList.add('sd-err') })
+    const first = document.getElementById('sdq-' + manquantes[0].id)
+    if (first) first.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    showToast('Il manque ' + manquantes.length + ' réponse(s) obligatoire(s)', 'error')
+    return
+  }
+  clearTimeout(_sdSaveT)
+  const btn = document.getElementById('sd-send')
+  if (btn) { btn.disabled = true; btn.textContent = 'Envoi…' }
+  const { error } = await sb.from('sondage_reponses').upsert(
+    { sondage_code: S.code, benevole_id: CP.id, reponses: _sdRep, complete: true }, { onConflict: 'sondage_code,benevole_id' })
+  if (error) {
+    if (btn) { btn.disabled = false; btn.textContent = '📨 Envoyer mes réponses' }
+    showToast('Envoi impossible : ' + error.message, 'error')
+    return
+  }
+  _sdEtat = 'complete'
+  showToast('Merci ! Tes réponses sont bien envoyées 💙', 'success')
+  renderHomeForProfil(CP)
+  bSwitch('home')
+  window.scrollTo(0, 0)
+}
 
 // -- TOAST FLOTTANT --------------------------------------------
 let _toastTimeout = null

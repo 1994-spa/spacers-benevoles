@@ -8,7 +8,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
-<script src="/js/accreditation-generator.js"></script><script src="/js/planning-timeline.js"></script><script src="/js/covoiturage.js"></script><script src="/js/planning-nominatif.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/js/accreditation-generator.js"></script><script src="/js/planning-timeline.js"></script><script src="/js/covoiturage.js"></script><script src="/js/planning-nominatif.js"></script><script src="/js/sondage-parcours.js?v=20261216"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;}
@@ -185,6 +185,7 @@ body{font-family:'Sora',sans-serif;background:var(--c-ink);min-height:100vh;}
   <button class="tab"    id="tab-emploi"      onclick="switchTab('emploi')">💼 Emploi<span class="bdg-num" id="bdg-emploi" style="display:none;"></span></button>
   <button class="tab"    id="tab-evenements"  onclick="switchTab('evenements')">🎉 Events<span class="bdg-num" id="bdg-evenements" style="display:none;"></span></button>
   <button class="tab"    id="tab-appels"      onclick="switchTab('appels')">&#128588; Appels<span class="bdg-num" id="bdg-appels" style="display:none;"></span></button>
+  <button class="tab"    id="tab-sondage"     onclick="switchTab('sondage')">📝 Sondage</button>
   <button class="tab"    id="tab-notes"       onclick="switchTab('notes')">📖 Mémoire</button>
 </div>
 
@@ -594,6 +595,21 @@ body{font-family:'Sora',sans-serif;background:var(--c-ink);min-height:100vh;}
     </div>
   </div>
   <div id="ev-pilote-list"></div>
+</div>
+
+<!-- SONDAGE MON PARCOURS -->
+<div class="screen" id="screen-sondage">
+  <div id="alert-sondage"></div>
+  <div class="sec">📝 Sondage « Mon parcours »</div>
+  <div id="sondage-kpis"></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+    <button class="btn btn-blue btn-sm" onclick="sondageRelancer()">🔔 Relancer les non-répondants (push)</button>
+    <button class="btn btn-sm" style="background:rgba(255,255,255,0.08);color:white;border:1px solid rgba(255,255,255,0.15);" onclick="sondageExportCSV()">&#11015; Export CSV</button>
+    <button class="btn btn-sm" style="background:rgba(255,255,255,0.08);color:white;border:1px solid rgba(255,255,255,0.15);" onclick="loadSondagePilote()">↻ Actualiser</button>
+  </div>
+  <div id="sondage-resultats"></div>
+  <div class="sec">Non-répondants</div>
+  <div id="sondage-nonrep"></div>
 </div>
 
 <!-- MÉMOIRE -->
@@ -4482,6 +4498,7 @@ function switchTab(n) {
   if (n === 'emploi') loadEmploi()
   if (n === 'evenements') loadEvenementsPilote()
   if (n === 'appels') loadAppelsPilote()
+  if (n === 'sondage') loadSondagePilote()
 }
 
 function showAlert(id,msg,type){
@@ -5190,6 +5207,124 @@ async function setPresenceBenevole(k, val) {
   } finally {
     _presBusy = false
   }
+}
+
+
+// ─────────────────────────────────────────────────
+// SONDAGE « MON PARCOURS » — résultats pilote
+// Questions : /js/sondage-parcours.js. Réponses : table sondage_reponses.
+// ─────────────────────────────────────────────────
+let _sdRows = []
+
+async function loadSondagePilote() {
+  const S = window.SONDAGE_PARCOURS
+  const res = document.getElementById('sondage-resultats')
+  if (!S || !res) return
+  res.innerHTML = '<div style="color:rgba(255,255,255,0.4);font-size:12px;padding:10px 0;">Chargement…</div>'
+  const { data, error } = await sb.from('sondage_reponses')
+    .select('benevole_id, reponses, complete, updated_at, benevoles(prenom, nom, email, telephone)')
+    .eq('sondage_code', S.code).order('updated_at', { ascending: false })
+  if (error) { res.innerHTML = '<div class="alert alert-e">❌ ' + escapeHtml(error.message) + '</div>'; return }
+  _sdRows = (data || []).filter(r => r.complete)
+  const brouillons = (data || []).filter(r => !r.complete).length
+  const actifs = allBenv.filter(b => b.statut_compte === 'actif')
+  const repondu = new Set(_sdRows.map(r => r.benevole_id))
+  const taux = actifs.length ? Math.round(_sdRows.length * 100 / actifs.length) : 0
+
+  // NPS : % promoteurs (9-10) - % détracteurs (0-6)
+  const nps = _sdRows.map(r => r.reponses.nps).filter(v => typeof v === 'number')
+  const npsScore = nps.length ? Math.round((nps.filter(v => v >= 9).length - nps.filter(v => v <= 6).length) * 100 / nps.length) : null
+  const sat = _sdRows.map(r => r.reponses.satisfaction).filter(v => typeof v === 'number')
+  const satMoy = sat.length ? (sat.reduce((a, b) => a + b, 0) / sat.length).toFixed(1) : '—'
+
+  document.getElementById('sondage-kpis').innerHTML =
+    '<div class="kpi-grid">'
+    + '<div class="kpi"><div class="kpi-val g">' + _sdRows.length + '</div><div class="kpi-lbl">Réponses (' + taux + ' % des actifs)</div></div>'
+    + '<div class="kpi"><div class="kpi-val a">' + brouillons + '</div><div class="kpi-lbl">En cours</div></div>'
+    + '<div class="kpi"><div class="kpi-val">' + satMoy + '<span style="font-size:11px;">/5</span></div><div class="kpi-lbl">Satisfaction</div></div>'
+    + '<div class="kpi"><div class="kpi-val ' + (npsScore == null ? '' : npsScore >= 30 ? 'g' : npsScore >= 0 ? 'a' : 'r') + '">' + (npsScore == null ? '—' : (npsScore > 0 ? '+' : '') + npsScore) + '</div><div class="kpi-lbl">NPS recommandation</div></div>'
+    + '</div>'
+
+  if (!_sdRows.length) {
+    res.innerHTML = '<div style="color:rgba(255,255,255,0.4);font-size:12px;padding:10px 0;font-style:italic;">Aucune réponse envoyée pour l\'instant.</div>'
+  } else {
+    res.innerHTML = S.sections.map(sec =>
+      '<div class="sec" style="color:var(--c-gold);">' + escapeHtml(sec.titre) + '</div>'
+      + sec.questions.map(q => '<div class="card" style="margin-bottom:8px;"><div style="font-size:12px;font-weight:700;color:white;margin-bottom:8px;">' + escapeHtml(q.label) + '</div>' + _sdResultat(q) + '</div>').join('')
+    ).join('')
+  }
+
+  const nonrep = actifs.filter(b => !repondu.has(b.id)).sort((a, b) => (a.prenom || '').localeCompare(b.prenom || ''))
+  document.getElementById('sondage-nonrep').innerHTML = nonrep.length
+    ? '<div style="font-size:11px;color:rgba(255,255,255,0.5);margin-bottom:6px;">' + nonrep.length + ' bénévole(s) actif(s) n\'ont pas encore répondu.</div>'
+      + '<div class="card" style="font-size:12px;color:rgba(255,255,255,0.8);line-height:1.8;">' + nonrep.map(b => escapeHtml(((b.prenom || '') + ' ' + (b.nom || '')).trim())).join(' · ') + '</div>'
+    : '<div class="alert alert-s">✓ Tous les bénévoles actifs ont répondu</div>'
+}
+
+function _sdNom(r) { const b = r.benevoles || {}; return ((b.prenom || '') + ' ' + (b.nom || '')).trim() || 'Bénévole' }
+
+function _sdBarres(compte, total) {
+  const max = Math.max(1, ...Object.values(compte))
+  return Object.entries(compte).sort((a, b) => b[1] - a[1]).map(([k, n]) =>
+    '<div style="margin-bottom:6px;"><div style="display:flex;justify-content:space-between;font-size:11px;color:rgba(255,255,255,0.8);margin-bottom:2px;"><span>' + escapeHtml(k) + '</span><span><strong>' + n + '</strong> · ' + Math.round(n * 100 / Math.max(1, total)) + ' %</span></div>'
+    + '<div style="height:6px;background:rgba(255,255,255,0.06);border-radius:4px;"><div style="height:6px;width:' + Math.round(n * 100 / max) + '%;background:var(--c-gold);border-radius:4px;"></div></div></div>').join('')
+}
+
+function _sdResultat(q) {
+  const vals = _sdRows.map(r => ({ r, v: r.reponses[q.id] }))
+  const repondu = vals.filter(x => x.v != null && x.v !== '' && !(Array.isArray(x.v) && !x.v.length))
+  if (q.type === 'scale' || q.type === 'nps') {
+    const nums = repondu.map(x => x.v).filter(v => typeof v === 'number')
+    if (!nums.length) return '<div style="font-size:11px;color:rgba(255,255,255,0.4);">Pas de réponse</div>'
+    const moy = (nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(1)
+    const echelle = q.type === 'nps' ? [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] : [1, 2, 3, 4, 5]
+    const max = Math.max(1, ...echelle.map(n => nums.filter(v => v === n).length))
+    return '<div style="font-size:11px;color:rgba(255,255,255,0.6);margin-bottom:8px;">Moyenne <strong style="color:white;font-size:14px;">' + moy + '</strong> / ' + (q.type === 'nps' ? 10 : 5) + ' · ' + nums.length + ' réponse(s)</div>'
+      + '<div style="display:flex;align-items:flex-end;gap:4px;height:60px;">' + echelle.map(n => {
+        const c = nums.filter(v => v === n).length
+        return '<div style="flex:1;text-align:center;"><div style="font-size:9px;color:rgba(255,255,255,0.6);">' + (c || '') + '</div><div style="height:' + Math.max(2, Math.round(c * 40 / max)) + 'px;background:' + (c ? 'var(--c-gold)' : 'rgba(255,255,255,0.08)') + ';border-radius:3px;"></div><div style="font-size:9px;color:rgba(255,255,255,0.45);margin-top:2px;">' + n + '</div></div>'
+      }).join('') + '</div>'
+  }
+  if (q.type === 'single' || q.type === 'multi') {
+    const compte = {}
+    ;(q.options || []).forEach(o => compte[o] = 0)
+    repondu.forEach(x => (Array.isArray(x.v) ? x.v : [x.v]).forEach(o => { compte[o] = (compte[o] || 0) + 1 }))
+    Object.keys(compte).forEach(k => { if (!compte[k]) delete compte[k] })
+    const autres = q.autre ? _sdRows.filter(r => (r.reponses[q.id + '_autre'] || '').trim()) : []
+    return (Object.keys(compte).length ? _sdBarres(compte, _sdRows.length) : '<div style="font-size:11px;color:rgba(255,255,255,0.4);">Pas de réponse</div>')
+      + (autres.length ? '<div style="font-size:11px;color:rgba(255,255,255,0.6);margin-top:8px;">Autre : ' + autres.map(r => '« ' + escapeHtml(r.reponses[q.id + '_autre']) + ' » <span style="color:rgba(255,255,255,0.4);">(' + escapeHtml(_sdNom(r)) + ')</span>').join(' · ') + '</div>' : '')
+  }
+  if (!repondu.length) return '<div style="font-size:11px;color:rgba(255,255,255,0.4);">Pas de réponse</div>'
+  return repondu.map(x => '<div style="font-size:12px;color:rgba(255,255,255,0.85);line-height:1.5;padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.06);">' + escapeHtml(String(x.v)) + ' <span style="font-size:10px;color:rgba(255,255,255,0.4);">— ' + escapeHtml(_sdNom(x.r)) + '</span></div>').join('')
+}
+
+function sondageExportCSV() {
+  const S = window.SONDAGE_PARCOURS
+  if (!_sdRows.length) { showAlert('alert-sondage', 'Aucune réponse à exporter', 'e'); return }
+  const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'
+  const cols = []
+  S.questions.forEach(x => { cols.push([x.id, x.label]); if (x.autre) cols.push([x.id + '_autre', x.label + ' (autre)']) })
+  const lines = [['Prénom', 'Nom', 'Email', 'Téléphone', 'Date'].concat(cols.map(c => c[1])).map(q).join(';')]
+  _sdRows.forEach(r => {
+    const b = r.benevoles || {}
+    lines.push([b.prenom, b.nom, b.email, b.telephone, new Date(r.updated_at).toLocaleDateString('fr-FR')]
+      .concat(cols.map(c => { const v = r.reponses[c[0]]; return Array.isArray(v) ? v.join(' | ') : v })).map(q).join(';'))
+  })
+  const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a'); a.href = url; a.download = 'sondage-mon-parcours-' + S.code + '.csv'
+  document.body.appendChild(a); a.click(); a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1500)
+}
+
+async function sondageRelancer() {
+  const S = window.SONDAGE_PARCOURS
+  if (!confirm('Envoyer une notification push aux bénévoles actifs qui n\'ont pas encore répondu au sondage (seulement ceux qui ont activé les notifications) ?')) return
+  const { data, error } = await sb.rpc('sondage_relancer', {
+    p_code: S.code, p_titre: '📝 Ton avis compte',
+    p_message: '5 minutes pour nous raconter ton parcours de bénévole et ce que tu penses de l\'appli.' })
+  if (error) { showAlert('alert-sondage', '❌ ' + error.message, 'e'); return }
+  showAlert('alert-sondage', '🔔 ' + (data || 0) + ' notification(s) envoyée(s)', 's')
 }
 
 init()
