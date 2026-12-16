@@ -771,6 +771,18 @@ body{font-family:'Sora',sans-serif;background:var(--c-ink);min-height:100vh;}
   </div>
 </div>
 
+<!-- MODAL PRESENCES PAR BENEVOLE (pilote : présent / absent sur chaque match) -->
+<div class="modal-overlay" id="modal-presences" style="display:none;" onclick="if(event.target===this)closePresencesModal()">
+  <div class="modal" style="max-width:520px;max-height:90vh;overflow-y:auto;">
+    <h2>✅ Présences aux matchs</h2>
+    <div id="presences-header" style="text-align:center;font-size:13px;color:rgba(255,255,255,0.85);margin-bottom:6px;line-height:1.6;"></div>
+    <div style="font-size:10px;color:rgba(255,255,255,0.45);text-align:center;margin-bottom:12px;line-height:1.5;">À l'heure : +70 pts · Retard : +50 pts · Absent : 0 pt. Recliquer sur le statut actif l'efface. Un bénévole marqué présent est compté dans l'affluence Tickie, comme au scan.</div>
+    <div id="presences-kpis"></div>
+    <div id="presences-list"></div>
+    <button class="btn btn-full" style="margin-top:12px;background:rgba(255,255,255,0.08);color:white;border:1px solid rgba(255,255,255,0.15);" onclick="closePresencesModal()">Fermer</button>
+  </div>
+</div>
+
 <!-- MODAL GESTION REFERENT (Reférents / C) -->
 <div class="modal-overlay" id="modal-referent" style="display:none;">
   <div class="modal" style="max-width:480px;max-height:90vh;overflow-y:auto;">
@@ -1659,6 +1671,7 @@ function renderBenv(list) {
       <button class="btn btn-green btn-sm" title="WhatsApp" style="flex-shrink:0;" onclick="whatsAppLibre('${b.id}')" ${b.statut_compte==='supprime'?'disabled style="opacity:0.3;cursor:not-allowed;flex-shrink:0;"':''}>📱</button>
       <button class="btn btn-sm" title="RGPD" style="flex-shrink:0;background:rgba(255,255,255,0.08);color:rgba(255,255,255,0.7);border:1px solid rgba(255,255,255,0.15);" onclick="openRgpdMenu('${b.id}')" ${b.statut_compte==='supprime'?'disabled':''}>🛡️</button>
       <button class="btn btn-sm" title="Parrainage" style="flex-shrink:0;background:rgba(255,255,255,0.08);color:rgba(255,255,255,0.7);border:1px solid rgba(255,255,255,0.15);" onclick="openReferentModal('${b.id}')" ${b.statut_compte==='supprime'?'disabled':''}>👥</button>
+      <button class="btn btn-sm" title="Présences aux matchs" style="flex-shrink:0;background:rgba(34,197,94,0.12);color:#86EFAC;border:1px solid rgba(34,197,94,0.35);" onclick="openPresencesModal('${b.id}')" ${b.statut_compte==='supprime'?'disabled':''}>✅</button>
     </div>`).join('')
 }
 
@@ -5040,6 +5053,144 @@ async function unassignReferent() {
 }
 function ini(b){return((b.prenom||'?')[0]+(b.nom||'?')[0]).toUpperCase()}
 function formatDate(d){if(!d)return'';return new Date(d).toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'long'})}
+
+
+// ─────────────────────────────────────────────────
+// PRÉSENCES PAR BÉNÉVOLE (onglet Bénévoles)
+// Le pilote met un bénévole présent (à l'heure / en retard) ou absent sur
+// n'importe quel match déjà joué ou du jour, même si le match est fermé
+// ou si le bénévole n'était pas affecté. Les triggers existants font le reste :
+// points (update_points_on_validation), affluence Tickie (tg_tickie_pointage),
+// remerciement (tg_thankyou_presence), parrainage (credit_parrain_on_first_presence).
+// ─────────────────────────────────────────────────
+let _presBenvId = null
+let _presRows = []
+let _presChanged = false
+let _presBusy = false
+
+const _PRES_INSC_LBL = {
+  disponible: 'inscrit',
+  indisponible: 'indisponible',
+  liste_attente: 'remplaçant',
+}
+
+async function openPresencesModal(benevoleId) {
+  const b = allBenv.find(x => x.id === benevoleId)
+  if (!b) return
+  _presBenvId = benevoleId
+  _presChanged = false
+  document.getElementById('presences-header').innerHTML = '<strong>' + escapeHtml(((b.prenom || '') + ' ' + (b.nom || '')).trim()) + '</strong>'
+  document.getElementById('presences-kpis').innerHTML = ''
+  document.getElementById('presences-list').innerHTML = '<div style="color:rgba(255,255,255,0.4);font-size:12px;padding:10px 0;text-align:center;">Chargement…</div>'
+  document.getElementById('modal-presences').style.display = 'flex'
+  await loadPresencesModal()
+}
+
+function closePresencesModal() {
+  document.getElementById('modal-presences').style.display = 'none'
+  _presBenvId = null
+  if (_presChanged) {
+    _presChanged = false
+    loadRotation()
+    if (curMatch) loadMatch(curMatch.id)
+  }
+}
+
+async function loadPresencesModal() {
+  if (!_presBenvId) return
+  const d = new Date()
+  const limite = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
+  const [rm, ri] = await Promise.all([
+    sb.from('matchs').select('id, adversaire, date_match, heure, saison').lte('date_match', limite).order('date_match', { ascending: false }),
+    sb.from('inscriptions').select('id, match_id, poste_id, statut, statut_jour_match, validee_le').eq('benevole_id', _presBenvId),
+  ])
+  if (rm.error || ri.error) {
+    document.getElementById('presences-list').innerHTML = '<div class="alert alert-e">❌ ' + escapeHtml((rm.error || ri.error).message) + '</div>'
+    return
+  }
+  const saisons = [...new Set((rm.data || []).map(m => m.saison))]
+  const saison = saisons[0]
+  const byMatch = {}
+  ;(ri.data || []).forEach(i => { byMatch[i.match_id] = i })
+  _presRows = (rm.data || []).filter(m => m.saison === saison).map(m => ({ m, i: byMatch[m.id] || null }))
+  renderPresencesModal()
+}
+
+function renderPresencesModal() {
+  const list = document.getElementById('presences-list')
+  if (!_presRows.length) {
+    document.getElementById('presences-kpis').innerHTML = ''
+    list.innerHTML = '<div style="color:rgba(255,255,255,0.4);font-size:12px;padding:10px 0;text-align:center;font-style:italic;">Aucun match joué cette saison.</div>'
+    return
+  }
+  const st = r => r.i ? r.i.statut_jour_match : null
+  const pres = _presRows.filter(r => st(r) === 'present_ponctuel' || st(r) === 'present_retard').length
+  const abs = _presRows.filter(r => st(r) === 'absent').length
+  document.getElementById('presences-kpis').innerHTML =
+    '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:10px;">'
+    + '<div class="kpi"><div class="kpi-val g">' + pres + '</div><div class="kpi-lbl">Présent(e)</div></div>'
+    + '<div class="kpi"><div class="kpi-val r">' + abs + '</div><div class="kpi-lbl">Absent(e)</div></div>'
+    + '<div class="kpi"><div class="kpi-val">' + _presRows.length + '</div><div class="kpi-lbl">Matchs joués</div></div>'
+    + '</div>'
+  list.innerHTML = _presRows.map((r, k) => {
+    const m = r.m, i = r.i, s = st(r)
+    const poste = i && i.poste_id ? ((curPostes.find(p => p.id === i.poste_id) || {}).nom || '') : ''
+    const etat = !i ? 'non inscrit' : (_PRES_INSC_LBL[i.statut] || i.statut) + (poste ? ' · 📍 ' + escapeHtml(poste) : '')
+    const dt = new Date(m.date_match + 'T00:00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })
+    const b = (val, lbl, cls) => '<button class="btn-val ' + (s === val ? 'on ' + cls : '') + '"'
+      + (val === 'absent' && !i ? ' disabled title="Pas inscrit à ce match : rien à marquer absent" style="opacity:0.35;cursor:not-allowed;"' : '')
+      + ' onclick="setPresenceBenevole(' + k + ',\'' + val + '\')">' + lbl + '</button>'
+    return '<div class="benv-row" style="display:block;padding:10px 12px;">'
+      + '<div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:8px;">'
+      + '<div style="min-width:0;"><div style="font-size:12px;font-weight:700;color:white;">vs ' + escapeHtml(m.adversaire || '?') + '</div>'
+      + '<div style="font-size:10px;color:rgba(255,255,255,0.45);">' + dt + ' · ' + etat + '</div></div>'
+      + '</div>'
+      + '<div style="display:flex;gap:5px;">'
+      + b('present_ponctuel', '✓ À l\'heure', 'g') + b('present_retard', '⚠️ Retard', 'a') + b('absent', '✗ Absent', 'r')
+      + '</div></div>'
+  }).join('')
+}
+
+async function setPresenceBenevole(k, val) {
+  if (_presBusy) return
+  const r = _presRows[k]
+  if (!r || !_presBenvId) return
+  const cur = r.i ? r.i.statut_jour_match : null
+  const next = cur === val ? null : val
+  if (!r.i && !next) return
+  if (!r.i && val === 'absent') return
+  _presBusy = true
+  try {
+    let insc = r.i
+    // Pas encore inscrit à ce match : on crée l'inscription (le pilote passe le plafond)
+    if (!insc) {
+      const { data, error } = await sb.from('inscriptions')
+        .insert({ benevole_id: _presBenvId, match_id: r.m.id, statut: 'disponible' })
+        .select('id, match_id, poste_id, statut, statut_jour_match, validee_le').single()
+      if (error) throw error
+      insc = data
+      r.i = insc
+    }
+    const patch = {
+      statut_jour_match: next,
+      validee_par: next ? curPiloteId : null,
+      validee_le: next ? new Date().toISOString() : null,
+    }
+    const { error } = await sb.from('inscriptions').update(patch).eq('id', insc.id)
+    if (error) throw error
+    Object.assign(insc, patch)
+    _presChanged = true
+    renderPresencesModal()
+    const lbl = { present_ponctuel: '✓ Présent à l\'heure (+70 pts)', present_retard: '⚠️ Présent en retard (+50 pts)', absent: '✗ Marqué absent' }
+    showAlert('alert-benv', (next ? lbl[next] : '↺ Présence effacée') + ' · vs ' + (r.m.adversaire || ''), next === 'absent' ? 'e' : 's')
+  } catch (e) {
+    const msg = String(e.message || e)
+    showAlert('alert-benv', '❌ ' + (/PLAFOND_ATTEINT/.test(msg) ? 'Match complet : plafond d\'inscrits atteint' : msg), 'e')
+    await loadPresencesModal()
+  } finally {
+    _presBusy = false
+  }
+}
 
 init()
 </script>
