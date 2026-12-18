@@ -5148,20 +5148,27 @@ function formatDateTime(d){if(!d)return'';return new Date(d).toLocaleDateString(
 
 // -- SONDAGE « MON PARCOURS » ------------------------------------
 // Questions : /js/sondage-parcours.js (partagé avec le pilote).
-// Une ligne par bénévole dans sondage_reponses ; le brouillon est gardé
-// tant que le bénévole n'a pas envoyé, et il peut modifier ensuite.
+// Sondage ANONYME : l'envoi passe par la RPC sondage_envoyer, qui enregistre
+// la réponse sans identifiant et, à part, le seul fait d'avoir participé.
+// Le brouillon reste sur le téléphone (localStorage) jusqu'à l'envoi.
 let _sdRep = {}
 let _sdEtat = null   // null = jamais ouvert, 'brouillon', 'complete'
+
+function _sdCle() { return 'spb_sondage_' + window.SONDAGE_PARCOURS.code + '_' + (CP ? CP.id : '') }
 
 async function loadSondageParcours() {
   _sdEtat = null; _sdRep = {}
   const S = window.SONDAGE_PARCOURS
   if (!CP || !S) return
   try {
-    const { data } = await sb.from('sondage_reponses').select('reponses, complete')
+    const { data } = await sb.from('sondage_participations').select('repondu_le')
       .eq('sondage_code', S.code).eq('benevole_id', CP.id).maybeSingle()
-    if (data) { _sdRep = data.reponses || {}; _sdEtat = data.complete ? 'complete' : 'brouillon' }
+    if (data) { _sdEtat = 'complete'; try { localStorage.removeItem(_sdCle()) } catch (e) {} return }
   } catch (e) { console.warn('loadSondageParcours', e) }
+  try {
+    const brouillon = JSON.parse(localStorage.getItem(_sdCle()) || 'null')
+    if (brouillon && typeof brouillon === 'object') { _sdRep = brouillon; _sdEtat = 'brouillon' }
+  } catch (e) {}
 }
 
 function renderSondageSection() {
@@ -5173,7 +5180,7 @@ function renderSondageSection() {
       <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;">
         <div style="font-size:26px;line-height:1;">📝</div>
         <div style="flex:1;">
-          <div style="font-size:9px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--c-gold);">Sondage · ${escapeHtml(S.duree)}</div>
+          <div style="font-size:9px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--c-gold);">Sondage anonyme · ${escapeHtml(S.duree)}</div>
           <div style="font-size:16px;font-weight:800;">${escapeHtml(S.titre)}</div>
         </div>
       </div>
@@ -5212,29 +5219,28 @@ function renderSondageForm() {
   const S = window.SONDAGE_PARCOURS
   const el = document.getElementById('sondage-content')
   if (!el || !S) return
-  const merci = _sdEtat === 'complete'
-    ? '<div class="alert alert-s" style="margin-bottom:12px;">✅ Merci, tes réponses sont bien enregistrées. Tu peux les modifier et renvoyer quand tu veux.</div>' : ''
+  if (_sdEtat === 'complete') {
+    el.innerHTML = `<div class="sec">📝 ${escapeHtml(S.titre)}</div><div class="alert alert-s" style="margin-bottom:12px;font-size:12px;line-height:1.6;">✅ Merci, tu as déjà répondu à ce sondage. Tes réponses sont anonymes et ne peuvent plus être modifiées.</div>`
+    return
+  }
+  const merci = ''
   el.innerHTML = `
     <div class="sec">📝 ${escapeHtml(S.titre)}</div>
     <div style="font-size:12px;color:rgba(255,255,255,0.85);line-height:1.6;margin-bottom:12px;">${escapeHtml(S.intro)} <span style="color:var(--c-gold);">*</span> = obligatoire.</div>
     ${merci}
     ${S.sections.map(sec => `<div class="sd-sec"><div class="sd-sec-t">${escapeHtml(sec.titre)}</div>${sec.questions.map(_sdQuestionHtml).join('')}</div>`).join('')}
     <div style="font-size:10px;color:rgba(181,212,244,0.55);line-height:1.5;margin:4px 2px 12px;">🔒 ${escapeHtml(S.mention)}</div>
-    <button class="btn" id="sd-send" style="width:100%;background:var(--c-gold);color:var(--c-navy);font-size:14px;font-weight:800;padding:13px;border:none;border-radius:50px;font-family:'Sora',sans-serif;cursor:pointer;margin-bottom:24px;" onclick="sdEnvoyer()">${merci ? '💾 Mettre à jour mes réponses' : '📨 Envoyer mes réponses'}</button>`
+    <button class="btn" id="sd-send" style="width:100%;background:var(--c-gold);color:var(--c-navy);font-size:14px;font-weight:800;padding:13px;border:none;border-radius:50px;font-family:'Sora',sans-serif;cursor:pointer;margin-bottom:24px;" onclick="sdEnvoyer()">📨 Envoyer mes réponses</button>`
 }
 
 let _sdSaveT = null
 function _sdBrouillon() {
-  // Sauvegarde discrète du brouillon (pas encore envoyé) pour pouvoir reprendre plus tard
+  // Brouillon gardé sur le téléphone uniquement (rien n'est envoyé avant le bouton)
   if (_sdEtat === 'complete') return
   clearTimeout(_sdSaveT)
-  _sdSaveT = setTimeout(async () => {
-    const S = window.SONDAGE_PARCOURS
-    try {
-      await sb.from('sondage_reponses').upsert({ sondage_code: S.code, benevole_id: CP.id, reponses: _sdRep, complete: false }, { onConflict: 'sondage_code,benevole_id' })
-      if (!_sdEtat) _sdEtat = 'brouillon'
-    } catch (e) { console.warn('sondage brouillon', e) }
-  }, 1500)
+  _sdSaveT = setTimeout(() => {
+    try { localStorage.setItem(_sdCle(), JSON.stringify(_sdRep)); if (!_sdEtat) _sdEtat = 'brouillon' } catch (e) {}
+  }, 600)
 }
 
 function sdPick(id, val) {
@@ -5270,15 +5276,25 @@ async function sdEnvoyer() {
   clearTimeout(_sdSaveT)
   const btn = document.getElementById('sd-send')
   if (btn) { btn.disabled = true; btn.textContent = 'Envoi…' }
-  const { error } = await sb.from('sondage_reponses').upsert(
-    { sondage_code: S.code, benevole_id: CP.id, reponses: _sdRep, complete: true }, { onConflict: 'sondage_code,benevole_id' })
+  // On n'envoie que les réponses aux questions du sondage
+  const propre = {}
+  S.questions.forEach(q => {
+    if (!vide(_sdRep[q.id])) propre[q.id] = _sdRep[q.id]
+    if (q.autre && !vide(_sdRep[q.id + '_autre'])) propre[q.id + '_autre'] = String(_sdRep[q.id + '_autre']).trim()
+  })
+  const { error } = await sb.rpc('sondage_envoyer', { p_code: S.code, p_reponses: propre })
+  if (error && /déjà répondu/.test(error.message)) {
+    _sdEtat = 'complete'; try { localStorage.removeItem(_sdCle()) } catch (e) {}
+    showToast('Tu as déjà répondu à ce sondage, merci !', 'info'); renderHomeForProfil(CP); bSwitch('home'); return
+  }
   if (error) {
     if (btn) { btn.disabled = false; btn.textContent = '📨 Envoyer mes réponses' }
     showToast('Envoi impossible : ' + error.message, 'error')
     return
   }
   _sdEtat = 'complete'
-  showToast('Merci ! Tes réponses sont bien envoyées 💙', 'success')
+  try { localStorage.removeItem(_sdCle()) } catch (e) {}
+  showToast('Merci ! Tes réponses anonymes sont bien envoyées 💙', 'success')
   renderHomeForProfil(CP)
   bSwitch('home')
   window.scrollTo(0, 0)
