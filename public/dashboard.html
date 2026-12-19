@@ -493,7 +493,7 @@ textarea.sd-in{min-height:70px;}
   <link rel="stylesheet" href="/theme.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
-<script src="/js/accreditation-generator.js"></script><script src="/js/planning-timeline.js"></script><script src="/js/covoiturage.js"></script><script src="/js/planning-nominatif.js"></script><script src="/js/sondage-parcours.js?v=20261216"></script>
+<script src="/js/accreditation-generator.js"></script><script src="/js/planning-timeline.js"></script><script src="/js/covoiturage.js"></script><script src="/js/planning-nominatif.js"></script><script src="/js/sondage-parcours.js?v=20261219"></script>
 </head>
 <body>
 
@@ -5212,7 +5212,8 @@ function _sdQuestionHtml(q) {
   } else {
     body = `<textarea class="sd-in" maxlength="1500" oninput="sdText('${q.id}', this.value)">${escapeHtml(v || '')}</textarea>`
   }
-  return `<div class="sd-q" id="sdq-${q.id}"><div class="sd-lbl">${escapeHtml(q.label)}${req}</div>${body}</div>`
+  const cache = window.SONDAGE_PARCOURS.visible(q, _sdRep) ? '' : ' style="display:none;"'
+  return `<div class="sd-q" id="sdq-${q.id}"${cache}><div class="sd-lbl">${escapeHtml(q.label)}${req}</div>${body}</div>`
 }
 
 function renderSondageForm() {
@@ -5256,6 +5257,11 @@ function sdPick(id, val) {
   }
   const box = document.getElementById('sdq-' + id)
   if (box) { const tmp = document.createElement('div'); tmp.innerHTML = _sdQuestionHtml(q); box.replaceWith(tmp.firstElementChild) }
+  // Questions qui dépendent de celle-ci : on les montre ou on les cache
+  window.SONDAGE_PARCOURS.questions.filter(x => x.si && x.si.id === id).forEach(x => {
+    const e = document.getElementById('sdq-' + x.id)
+    if (e) e.style.display = window.SONDAGE_PARCOURS.visible(x, _sdRep) ? '' : 'none'
+  })
   _sdBrouillon()
 }
 
@@ -5279,6 +5285,7 @@ async function sdEnvoyer() {
   // On n'envoie que les réponses aux questions du sondage
   const propre = {}
   S.questions.forEach(q => {
+    if (!S.visible(q, _sdRep)) return
     if (!vide(_sdRep[q.id])) propre[q.id] = _sdRep[q.id]
     if (q.autre && !vide(_sdRep[q.id + '_autre'])) propre[q.id + '_autre'] = String(_sdRep[q.id + '_autre']).trim()
   })
