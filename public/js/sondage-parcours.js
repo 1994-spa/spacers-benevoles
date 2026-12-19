@@ -6,13 +6,15 @@
 // sondage_reponses_anonymes) ; seule la participation est nominative
 // (table sondage_participations), pour masquer la carte et relancer.
 // Validé par Philippe Rossard le 18/12/2026 (référent du questionnaire).
+// 19/12/2026 : ajout de la partie « caisses buvette et boutique » (questions
+// conditionnelles : `si` = n'afficher que si une réponse autre que `sauf` est cochée).
 // Pour un nouveau sondage : changer `code` (les anciennes réponses restent).
 // ============================================================
 window.SONDAGE_PARCOURS = {
   code: 'parcours-2026-27',
   titre: 'Mon parcours bénévole',
   duree: '3 minutes',
-  intro: "Ton avis compte pour faire grandir l'équipe des bénévoles et l'application. 10 questions, 3 minutes, et tes réponses sont anonymes.",
+  intro: "Ton avis compte pour faire grandir l'équipe des bénévoles et l'application. Environ 3 minutes, et tes réponses sont anonymes.",
   mention: "Sondage anonyme : tes réponses sont enregistrées sans ton nom ; le club sait seulement que tu as participé, pour ne plus te relancer. Une fois envoyées, elles ne peuvent plus être modifiées. Évite d'écrire ton nom dans les réponses libres. Conservation 24 mois maximum. Référent du questionnaire : Philippe Rossard. Pour exercer tes droits : contact@spacerstoulouse.fr.",
   sections: [
     {
@@ -42,6 +44,15 @@ window.SONDAGE_PARCOURS = {
       ],
     },
     {
+      titre: 'Les caisses buvette et boutique',
+      questions: [
+        { id: 'caisse_usage', type: 'multi', label: "As-tu déjà tenu une caisse avec l'application buvette ou boutique ?", options: [
+          'Oui, la buvette', 'Oui, la boutique', 'Non, jamais'] },
+        { id: 'caisse_facilite', si: { id: 'caisse_usage', sauf: 'Non, jamais' }, type: 'scale', label: "L'application de caisse est-elle facile à utiliser, même quand il y a la queue ?", bornes: ['Très difficile', 'Très facile'] },
+        { id: 'caisse_ameliorer', si: { id: 'caisse_usage', sauf: 'Non, jamais' }, type: 'text', label: 'Ce qui te freine ou ce que tu améliorerais sur les caisses (écran, paiement, stock, formation…)' },
+      ],
+    },
+    {
       titre: 'La suite',
       questions: [
         { id: 'nps', type: 'nps', label: "Sur une échelle de 0 à 10, recommanderais-tu à un proche de devenir bénévole au club ?", obligatoire: true },
@@ -55,3 +66,11 @@ window.SONDAGE_PARCOURS = {
 
 // Liste à plat des questions (utile aux deux pages)
 window.SONDAGE_PARCOURS.questions = window.SONDAGE_PARCOURS.sections.flatMap(s => s.questions)
+
+// Une question conditionnelle est-elle visible avec ces réponses ?
+window.SONDAGE_PARCOURS.visible = function (q, rep) {
+  if (!q.si) return true
+  const v = rep[q.si.id]
+  const arr = Array.isArray(v) ? v : (v == null || v === '' ? [] : [v])
+  return arr.some(x => x !== q.si.sauf)
+}
