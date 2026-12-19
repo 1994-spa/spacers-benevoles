@@ -195,7 +195,7 @@ body{font-family:'Sora',sans-serif;background:var(--c-ink);min-height:100vh;}
     <div class="kpi"><div class="kpi-val g" id="kpi-b">—</div><div class="kpi-lbl">Bénévoles actifs</div></div>
     <div class="kpi"><div class="kpi-val a" id="kpi-p">—</div><div class="kpi-lbl">Photos en attente</div></div>
     <div class="kpi"><div class="kpi-val" id="kpi-a">—</div><div class="kpi-lbl">Accréditations</div></div>
-    <div class="kpi"><div class="kpi-val r" id="kpi-r">—</div><div class="kpi-lbl">Comptes à risque</div></div>
+    <div class="kpi" style="cursor:pointer;" onclick="openRelancerModal()" title="Voir la liste"><div class="kpi-val a" id="kpi-r">—</div><div class="kpi-lbl">À relancer ›</div></div>
   </div>
   <div class="sec">Actions rapides</div>
   <button class="btn btn-ghost btn-full" onclick="openGuide()" style="border:1px solid rgba(245,200,66,0.4);color:var(--c-gold);">&#128214; Comment &ccedil;a marche ?</button>
@@ -788,6 +788,16 @@ body{font-family:'Sora',sans-serif;background:var(--c-ink);min-height:100vh;}
   </div>
 </div>
 
+<!-- MODAL BENEVOLES A RELANCER -->
+<div class="modal-overlay" id="modal-relancer" style="display:none;" onclick="if(event.target===this)this.style.display='none'">
+  <div class="modal" style="max-width:520px;max-height:90vh;overflow-y:auto;">
+    <h2>🔔 Bénévoles à relancer</h2>
+    <div style="font-size:11px;color:rgba(255,255,255,0.55);text-align:center;margin-bottom:12px;line-height:1.5;">Inscrits depuis plus d'un mois sans aucune présence à un match, ou absents à leur dernier match affecté. Un petit message suffit souvent à les remobiliser.</div>
+    <div id="relancer-list"></div>
+    <button class="btn btn-full" style="margin-top:12px;background:rgba(255,255,255,0.08);color:white;border:1px solid rgba(255,255,255,0.15);" onclick="document.getElementById('modal-relancer').style.display='none'">Fermer</button>
+  </div>
+</div>
+
 <!-- MODAL PRESENCES PAR BENEVOLE (pilote : présent / absent sur chaque match) -->
 <div class="modal-overlay" id="modal-presences" style="display:none;" onclick="if(event.target===this)closePresencesModal()">
   <div class="modal" style="max-width:520px;max-height:90vh;overflow-y:auto;">
@@ -1183,7 +1193,8 @@ async function loadAll() {
   const att = benv.filter(b=>b.statut_accreditation==='en_attente')
   document.getElementById('kpi-p').textContent = att.length
   document.getElementById('kpi-a').textContent = benv.filter(b=>b.statut_accreditation==='generee').length
-  document.getElementById('kpi-r').textContent = benv.filter(b=>(b.points_total||0)<50 && b.statut_compte==='actif').length
+  document.getElementById('kpi-r').textContent = '…'
+  calculerARelancer()
   if (att.length>0) document.getElementById('bdg-accreds').style.display='block'
 
   const top = [...benv].sort((a,b)=>(b.points_total||0)-(a.points_total||0)).slice(0,5)
@@ -5110,6 +5121,7 @@ function closePresencesModal() {
   if (_presChanged) {
     _presChanged = false
     loadRotation()
+    calculerARelancer()
     if (curMatch) loadMatch(curMatch.id)
   }
 }
@@ -5328,6 +5340,62 @@ async function sondageRelancer() {
     p_message: '3 minutes, anonyme : raconte-nous ton parcours de bénévole et ce que tu penses de l\'appli.' })
   if (error) { showAlert('alert-sondage', '❌ ' + error.message, 'e'); return }
   showAlert('alert-sondage', '🔔 ' + (data || 0) + ' notification(s) envoyée(s)', 's')
+}
+
+
+// ─────────────────────────────────────────────────
+// BÉNÉVOLES À RELANCER (KPI de l'accueil, cliquable)
+// Bénévoles actifs (rôle bénévole) :
+//  - inscrits depuis plus de 30 jours sans aucune présence pointée, ou
+//  - absents à leur dernier match passé où ils étaient affectés.
+// ─────────────────────────────────────────────────
+let _aRelancer = []
+
+async function calculerARelancer() {
+  const el = document.getElementById('kpi-r')
+  const { data, error } = await sb.from('inscriptions')
+    .select('benevole_id, statut, poste_id, statut_jour_match, matchs(date_match, adversaire)')
+  if (error) { if (el) el.textContent = '—'; return }
+  const today = new Date().toISOString().slice(0, 10)
+  const limite = new Date(Date.now() - 30 * 86400000)
+  const parBenv = {}
+  ;(data || []).forEach(i => { (parBenv[i.benevole_id] = parBenv[i.benevole_id] || []).push(i) })
+  _aRelancer = []
+  allBenv.filter(b => b.statut_compte === 'actif' && (b.role || 'benevole') === 'benevole').forEach(b => {
+    const ins = parBenv[b.id] || []
+    const presences = ins.filter(i => i.statut_jour_match === 'present_ponctuel' || i.statut_jour_match === 'present_retard').length
+    const affectesPasses = ins.filter(i => i.poste_id && i.statut === 'disponible' && i.matchs && i.matchs.date_match < today)
+      .sort((x, y) => y.matchs.date_match.localeCompare(x.matchs.date_match))
+    const dernier = affectesPasses[0]
+    if (dernier && dernier.statut_jour_match === 'absent') {
+      _aRelancer.push({ b, raison: 'Absent(e) au dernier match affecté (vs ' + (dernier.matchs.adversaire || '?') + ', ' + new Date(dernier.matchs.date_match + 'T00:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) + ')' })
+    } else if (!presences && b.created_at && new Date(b.created_at) < limite) {
+      const dispo = ins.filter(i => i.statut === 'disponible').length
+      _aRelancer.push({ b, raison: dispo ? 'Aucune présence pointée depuis son inscription' : 'Jamais inscrit(e) à un match depuis son arrivée' })
+    }
+  })
+  _aRelancer.sort((x, y) => (x.b.prenom || '').localeCompare(y.b.prenom || ''))
+  if (el) el.textContent = _aRelancer.length
+}
+
+function openRelancerModal() {
+  const list = document.getElementById('relancer-list')
+  if (!_aRelancer.length) {
+    list.innerHTML = '<div class="alert alert-s">✓ Personne à relancer pour le moment</div>'
+  } else {
+    list.innerHTML = _aRelancer.map(({ b, raison }) => {
+      const nom = ((b.prenom || '') + ' ' + (b.nom || '')).trim()
+      const msg = 'Bonjour ' + (b.prenom || '') + ' ! On ne t\'a pas vu(e) depuis un moment au Palais 🏐 Les prochains matchs sont ouverts dans l\'appli bénévoles, on serait ravis de te retrouver : https://benevoles.spacerstoulouse.fr/dashboard.html'
+      const wa = whatsAppLink(b.telephone, msg)
+      return '<div class="benv-row" style="display:flex;align-items:center;gap:8px;padding:10px 12px;">'
+        + '<div style="flex:1;min-width:0;"><div style="font-size:13px;font-weight:700;color:white;">' + escapeHtml(nom) + '</div>'
+        + '<div style="font-size:10px;color:rgba(255,255,255,0.5);">' + escapeHtml(raison) + '</div></div>'
+        + (wa ? '<a class="btn btn-sm" style="flex-shrink:0;background:rgba(37,211,102,0.15);color:#86EFAC;border:1px solid rgba(37,211,102,0.4);text-decoration:none;" href="' + wa + '" target="_blank" rel="noopener" title="Message WhatsApp">💬</a>' : '')
+        + '<button class="btn btn-sm" style="flex-shrink:0;background:rgba(34,197,94,0.12);color:#86EFAC;border:1px solid rgba(34,197,94,0.35);" title="Présences aux matchs" onclick="document.getElementById(\'modal-relancer\').style.display=\'none\';openPresencesModal(\'' + b.id + '\')">✅</button>'
+        + '</div>'
+    }).join('')
+  }
+  document.getElementById('modal-relancer').style.display = 'flex'
 }
 
 init()
